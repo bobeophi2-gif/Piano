@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Rose MIDI – Tập piano</title>
+<style>
+:root{--rose:#e8421c;--bg:#fffaf7;--ink:#222;--want:#1565c0;--ok:#2e7d32;--bad:#d32f2f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;display:flex;flex-direction:column;font:14px -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+select,button,input,textarea{font:inherit;font-size:16px;border:1px solid #ccc;border-radius:8px;padding:5px 9px;background:#fff;color:var(--ink);min-height:34px}
+input,textarea{-webkit-user-select:text;user-select:text}
+button.p{background:var(--rose);color:#fff;border-color:var(--rose)}
+#bar{display:flex;flex-wrap:wrap;gap:5px;padding:4px 6px;align-items:center;flex:none}
+#lesson{flex:1;min-width:150px}
+#bpm{width:58px}
+#note{display:none;flex:none;background:#fff3cd;font-size:12px;padding:3px 8px;gap:8px;align-items:center}
+#note span{flex:1}#note button{min-height:26px;padding:0 8px}
+#status{display:flex;gap:8px;justify-content:space-between;padding:1px 8px;flex:none;font-weight:600;font-size:13px}
+#midi{font-weight:400;color:#666;white-space:nowrap}
+#score{flex:1 1 0;min-height:0;overflow-x:auto;overflow-y:hidden;background:#fff;border-block:1px solid #eee;touch-action:pan-x}
+#score svg{display:block;height:100%;width:auto;max-height:300px;margin-block:auto}
+#kb{position:relative;flex:none;height:clamp(96px,34vh,200px);margin:3px 4px;touch-action:none}
+.k{position:absolute;top:0;border:1px solid #888;border-radius:0 0 5px 5px;display:flex;align-items:flex-end;justify-content:center;font-size:10px;padding-bottom:3px;touch-action:none}
+.w{background:#fff;height:100%}.b{background:#222;color:#fff;height:60%;z-index:2}
+.k.want{background:#42a5f5}.k.on{background:#43a047}.k.bad{background:var(--bad)}
+.ov{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.55);display:flex;padding:12px;overflow:auto}
+.ov[hidden]{display:none}
+.card{margin:auto;background:#fff;border-radius:14px;padding:14px;width:min(520px,100%);text-align:center}
+.card button{margin:4px}
+#set .card{text-align:left}#set label{display:block;margin:8px 0}
+textarea{width:100%;height:54px}
+@media (max-height:440px){
+#bar{flex-wrap:nowrap;gap:3px;padding:2px 4px;overflow-x:auto}
+#bar select,#bar button,#bar input{min-height:30px;padding:2px 6px;flex:none}
+#bar #lesson{flex:1 1 90px;min-width:90px;width:90px}
+#bar #bpm{width:46px}
+#status{font-size:11px;line-height:14px}
+#kb{height:clamp(84px,29vh,130px);margin:2px 4px}
+}input[type=number]{width:70px}
+#big{font-size:40px;font-weight:700;color:var(--rose)}
+</style></head><body>
+<div id="bar">
+<select id="lesson"></select>
+<select id="hand"><option value="R">Tay phải</option><option value="L">Tay trái</option><option value="B">Hai tay</option></select>
+<select id="mode"><option value="wait">Wait</option><option value="tempo">Tempo</option></select>
+<label>♩<input type="number" id="bpm" value="60" min="30" max="160" inputmode="numeric"></label>
+<button class="p" id="start">▶ Tập</button><button id="stop">■</button><button id="demo">🔊 Mẫu</button><button id="opt">⚙︎</button>
+</div>
+<div id="note"><span></span><button id="noteX">✕</button></div>
+<div id="status"><span id="msg">Chọn bài rồi bấm ▶ Tập.</span><span id="midi">Chưa nối đàn</span></div>
+<div id="score"></div>
+<div id="kb"></div>
+
+<div class="ov" id="gate"><div class="card"><h2>🌹 Rose MIDI</h2><p>Xoay ngang điện thoại để dễ tập hơn.<br>Không nghe tiếng? Kiểm tra âm lượng và chế độ im lặng.</p><button class="p" id="unlock">Bắt đầu / Bật âm thanh</button></div></div>
+
+<div class="ov" id="res" hidden><div class="card"><div id="big"></div><p id="stats"></p><button class="p" id="again">Tập lại</button><button id="next">Bài tiếp</button><button id="close">Đóng</button></div></div>
+
+<div class="ov" id="set" hidden><div class="card">
+<button id="setX">✕ Đóng</button><button id="conn">🎹 Kết nối đàn</button>
+<label>Bàn phím <select id="range"><option value="auto">Vừa theo bài</option><option value="one">1 quãng tám (theo nốt đang tập)</option><option value="wide">C3–C6</option></select></label>
+<label><input type="checkbox" id="anyoct"> Bỏ qua quãng tám</label>
+<label><input type="checkbox" id="names" checked> Hiện tên nốt</label>
+<label><input type="checkbox" id="sound" checked> Phát âm khi bấm đàn MIDI</label>
+<details><summary>Thêm bài khác trong sách</summary>
+<p>Nốt: c d e f g a b (thêm # hoặc b), số quãng tám đặt sau tên nốt. <code>:2</code> trắng, <code>:3</code> trắng chấm, <code>:4</code> tròn, <code>:0.5</code> móc đơn, <code>r</code> lặng. Ô nhịp cách bằng <code>|</code>.</p>
+<input id="nName" placeholder="Tên bài"> <label>Phách/ô <input type="number" id="nBeats" value="4" min="2" max="12"></label>
+<textarea id="nR" placeholder="Tay phải: c5 d e f | g:2 g:2"></textarea>
+<textarea id="nL" placeholder="Tay trái: c3:4 | g:4"></textarea>
+<button id="save" class="p">Lưu bài</button><button id="del">Xoá bài đang chọn</button><button id="exp">Sao lưu</button><button id="imp">Khôi phục</button>
+<textarea id="io" placeholder="Dữ liệu sao lưu"></textarea>
+</details></div></div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const NAMES=["Do","Do#","Ré","Ré#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"];
+const PC={c:0,d:2,e:4,f:5,g:7,a:9,b:11}, STEP="cdefgab";
+/* Drill page 11: left hand is derived two octaves below */
+const drill=(n,s)=>({name:"Tr.11 – Năm ngón, bài "+n,beats:4,R:s,cpos:true});
+const BUILTIN=[
+ drill(1,"c5 d e f | g f e d | c d e f | g f e d | c:4"),
+ drill(2,"d5 e f g | f e d c | d e f g | f e d c | d:4"),
+ drill(3,"e5 f g f | e d c d | e f g f | e d c d | e:4"),
+ drill(4,"f5 g f e | d c d e | f g f e | d c d e | f:4"),
+ drill(5,"g5 f e d | c d e f | g f e d | c d e f | g:4"),
+ {name:"Tr.14 – Nhịp 2/4, bài 1",beats:2,cpos:true,R:"c5 d|e:2|d e|f:2|e f|g:2|f e|d:2|c d|e:2|d e|f:2|e f|g f|e d|c:2"},
+ {name:"Tr.14 – Nhịp 2/4, bài 2",beats:2,cpos:true,R:"e5 d|c:2|d e|f:2|g f|e:2|f e|d:2|e d|c:2|d e|f:2|g f|e f|e d|c:2"},
+ {name:"Tr.14 – Nhịp 3/4, bài 3",beats:3,cpos:true,R:"c5 d e|f:2 g|f:2 e|f e d|c d e|f:2 g|f:2 e|f:3"},
+ {name:"Tr.14 – Nhịp 3/4, bài 4",beats:3,cpos:true,R:"c5:2 d|e:2 f|g f e|d:2 e|d:2 e|f:2 g|f e d|c:3"},
+ {name:"Tr.14 – Nhịp 3/4, bài 5",beats:3,cpos:true,R:"c5:2 d|e:3|f:2 e|d:3|e f g|f e d|e:2 d|c:3"},
+ {name:"Tr.19 – Je commence (hai tay)",beats:4,cpos:true,
+  R:"c5 e g c|e d g f|e c g e|d e f d|c e g c|e d g f|e g e d|c e c:2|d e d f|e d e c|d e d f|e c d:2|c e g c|e d g f|e g e d|c g e d|c g e d|c:4",
+  L:"c3:4|g:4|c:4|g:4|c:4|g:4|c:2 g:2|c g c:2|g:4|c:4|g:4|c:2 g:2|c:4|g:4|c:2 g:2|c:2 g:2|c:2 g:2|c:4"}
+];
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let custom=store.get("rose.custom",[]), best=store.get("rose.best",{});
+const all=()=>BUILTIN.concat(custom);
+
+function parse(str,oct,hand){
+  let t=0,out=[];
+  for(const tok of (str||"").toLowerCase().split(/[\s|]+/).filter(Boolean)){
+    const m=tok.match(/^([a-gr])(#|b)?(\d)?(?::(\d*\.?\d+))?$/);
+    if(!m) throw new Error("Không hiểu: "+tok);
+    const d=m[4]?+m[4]:1; if(!(d>0)) throw new Error("Trường độ sai: "+tok);
+    if(m[3]) oct=+m[3];
+    if(m[1]!=="r") out.push({t,d,hand,letter:m[1],acc:m[2]||"",oct,
+      midi:12*(oct+1)+PC[m[1]]+(m[2]==="#"?1:m[2]==="b"?-1:0)});
+    t+=d;
+  }
+  return out;
+}
+function build(){
+  const l=all()[$("lesson").value], h=$("hand").value;
+  const R=parse(l.R,5,"R");
+  const L=l.L?parse(l.L,3,"L"):(l.cpos?R.map(n=>({...n,hand:"L",oct:n.oct-2,midi:n.midi-24})):[]);
+  if(l.cpos) for(const n of R.concat(L)){const i=STEP.indexOf(n.letter); if(i<5) n.finger=n.hand==="R"?i+1:5-i;}
+  return {l,notes:(h==="R"?R:h==="L"?L:R.concat(L)).sort((a,b)=>a.t-b.t)};
+}
+let song,steps=[],idx=0,run=null,timers=[],hits=0,wrong=0,pressed=new Set();
+function load(){
+  stop();span="";
+  try{song=build()}catch(e){$("msg").textContent=e.message;song={l:{beats:4},notes:[]}}
+  steps=[];
+  for(const n of song.notes){let s=steps[steps.length-1]; if(!s||Math.abs(s.t-n.t)>1e-6) steps.push(s={t:n.t,notes:[]}); s.notes.push(n);}
+  idx=0;draw();keyboard();mark();
+  const b=best[key()]; $("msg").textContent=!song.notes.length?"Bài này chưa có nốt cho tay đã chọn.":b!=null?"Điểm cao nhất: "+b+"%":"Bấm ▶ Tập để bắt đầu.";
+}
+const key=()=>song.l.name+"|"+$("hand").value+"|"+$("mode").value;
+
+/* ---------- staff ---------- */
+const BW=34, X0=62;
+const xOf=(t)=>X0+t*BW+Math.floor(t/song.l.beats+1e-6)*14;
+function draw(){
+  const hs=$("hand").value, staves=hs==="B"?["R","L"]:[hs];
+  const end=song.notes.reduce((m,n)=>Math.max(m,n.t+n.d),song.l.beats);
+  const W=Math.max(xOf(end)+30,360), H=staves.length*120+10;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+  staves.forEach((h,si)=>{
+    const bottom=85+si*120, ref=h==="R"?30:18;
+    for(let i=0;i<5;i++) s+=`<path d="M4 ${bottom-i*10}H${W-10}" stroke="#999"/>`;
+    s+=`<text x="6" y="${h==="R"?bottom:bottom-12}" font-size="${h==="R"?52:40}">${h==="R"?"𝄞":"𝄢"}</text>`;
+    s+=`<text x="40" y="${bottom-21}" font-size="20" font-weight="bold">${song.l.beats}</text><text x="40" y="${bottom-1}" font-size="20" font-weight="bold">4</text>`;
+    for(let b=song.l.beats;b<=end;b+=song.l.beats) s+=`<path d="M${xOf(b)-19} ${bottom}v-40" stroke="#777"/>`;
+    song.notes.forEach((n,i)=>{
+      if(n.hand!==h) return;
+      const step=n.oct*7+STEP.indexOf(n.letter), y=bottom-(step-ref)*5, x=xOf(n.t), up=step<ref+4;
+      s+=`<g id="n${i}" fill="#222" stroke="#222">`;
+      for(let p=ref-2;p>=step;p-=2) s+=`<path d="M${x-10} ${bottom-(p-ref)*5}h20"/>`;
+      for(let p=ref+10;p<=step;p+=2) s+=`<path d="M${x-10} ${bottom-(p-ref)*5}h20"/>`;
+      s+=`<ellipse cx="${x}" cy="${y}" rx="6" ry="4.5" style="fill:${n.d>=2?"#fff":""}" stroke-width="1.8"/>`;
+      if(n.d<4) s+=`<path d="M${up?x+6:x-6} ${y}v${up?-30:30}" stroke-width="1.5"/>`;
+      if(n.d<1) s+=`<path d="M${up?x+6:x-6} ${up?y-30:y+30}q10 ${up?8:-8} 5 ${up?18:-18}" fill="none" stroke-width="2"/>`;
+      if(n.d===3||n.d===1.5) s+=`<circle cx="${x+11}" cy="${y-2}" r="2"/>`;
+      if(n.acc) s+=`<text x="${x-17}" y="${y+5}" font-size="15">${n.acc==="#"?"♯":"♭"}</text>`;
+      if(n.finger) s+=`<text x="${x-3}" y="${bottom-66}" font-size="11" stroke="none">${n.finger}</text>`;
+      if($("names").checked) s+=`<text x="${x}" y="${bottom+32}" font-size="11" text-anchor="middle" stroke="none">${NAMES[n.midi%12]}</text>`;
+      s+="</g>";
+    });
+  });
+  $("score").innerHTML=s+"</svg>";$("score").scrollLeft=0;
+}
+function color(n,c){const g=$("n"+song.notes.indexOf(n)); if(g){g.setAttribute("fill",c);g.setAttribute("stroke",c)}}
+function follow(t){const g=$("score").firstChild;if(!g)return;const k=g.getBoundingClientRect().height/g.viewBox.baseVal.height;$("score").scrollLeft=Math.max(0,(xOf(t)-110)*k)}
+
+/* ---------- keyboard ---------- */
+const keys={}, touches=new Map();
+let span="";
+function bounds(){
+  const mode=$("range").value;
+  if(mode==="wide") return [48,84];
+  let ms=song.notes.map(n=>n.midi);
+  if(mode==="one"&&steps.length){
+    const now=(steps[Math.min(idx,steps.length-1)].notes).map(n=>n.midi);
+    const lo=Math.min(...now)-Math.min(...now)%12;
+    if(Math.max(...now)<=lo+12) return [lo,lo+12];
+    ms=now;
+  }
+  if(!ms.length) return [60,72];
+  let lo=Math.min(...ms), hi=Math.max(...ms);
+  lo-=lo%12; hi=Math.max(lo+12,hi+((12-hi%12)%12));
+  return [lo,hi];
+}
+function keyboard(){
+  let [lo,hi]=bounds();
+  if($("range").value==="wide"&&song.notes.length){const ms=song.notes.map(n=>n.midi);lo=Math.min(lo,Math.min(...ms)-Math.min(...ms)%12)}
+  if(span===lo+"-"+hi) return;span=lo+"-"+hi;
+  const kb=$("kb");kb.innerHTML="";for(const k in keys)delete keys[k];
+  const whites=[];for(let m=lo;m<=hi;m++) if(!NAMES[m%12].includes("#")) whites.push(m);
+  const w=100/whites.length;let wi=0;
+  for(let m=lo;m<=hi;m++){
+    const black=NAMES[m%12].includes("#"), e=document.createElement("div");
+    e.className="k "+(black?"b":"w");e.dataset.m=m;
+    e.style.left=(black?wi*w-w*.32:wi*w)+"%";e.style.width=(black?w*.64:w)+"%";
+    if(!black){wi++; if(m%12===0) e.textContent="Do"+(m/12-1)}
+    if(pressed.has(m)) e.classList.add("on");
+    kb.appendChild(e);keys[m]=e;
+  }
+}
+/* one entry per finger, so chords work and no key gets stuck */
+$("kb").addEventListener("pointerdown",ev=>{
+  ev.preventDefault();unlock();
+  const m=ev.target.dataset.m;if(m===undefined)return;
+  touches.set(ev.pointerId,+m);noteOn(+m,true);
+});
+function lift(ev){const m=touches.get(ev.pointerId);if(m===undefined)return;touches.delete(ev.pointerId);if(![...touches.values()].includes(m)) noteOff(m)}
+addEventListener("pointerup",lift);addEventListener("pointercancel",lift);
+$("kb").addEventListener("touchstart",e=>e.preventDefault(),{passive:false});
+$("kb").addEventListener("contextmenu",e=>e.preventDefault());
+document.addEventListener("gesturestart",e=>e.preventDefault());
+function mark(){
+  if($("range").value==="one") keyboard();
+  for(const k in keys) keys[k].classList.remove("want");
+  if(steps[idx]) for(const n of steps[idx].notes) if(keys[n.midi]) keys[n.midi].classList.add("want");
+}
+
+/* ---------- sound ---------- */
+let ac;
+function unlock(){
+  try{if(navigator.audioSession) navigator.audioSession.type="playback"}catch(e){}
+  const C=window.AudioContext||window.webkitAudioContext;
+  if(!ac&&C){ac=new C();const b=ac.createBufferSource();b.buffer=ac.createBuffer(1,1,22050);b.connect(ac.destination);b.start(0)}
+  if(ac&&ac.state!=="running") ac.resume();
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(run){stop();$("msg").textContent="Đã dừng."}}else if(ac) ac.resume()});
+function beep(midi,dur,type="triangle",vol=.25){
+  if(!ac) return;
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+  o.type=type;o.frequency.value=440*Math.pow(2,(midi-69)/12);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur);
+}
+
+/* ---------- practice ---------- */
+const same=(a,b)=>$("anyoct").checked?a%12===b%12:a===b;
+function stop(){
+  timers.forEach(clearTimeout);timers=[];run=null;
+  if(song) song.notes.forEach(n=>color(n,"#222"));
+}
+const later=(f,ms)=>timers.push(setTimeout(f,ms));
+const WANT="#1565c0", OK="#2e7d32", BAD="#d32f2f";
+function start(){
+  unlock();load();if(!steps.length) return;
+  hits=0;wrong=0;
+  const bpm=Math.min(160,Math.max(30,+$("bpm").value||60));$("bpm").value=bpm;
+  const spb=60/bpm;
+  if($("mode").value==="wait"){run={mode:"wait"};$("msg").textContent="Bấm nốt màu xanh dương.";current();return}
+  const count=song.l.beats, tol=Math.min(.45,Math.max(.3,.2/spb)), t0=performance.now()+count*spb*1000;
+  run={mode:"tempo",t0,spb,tol,done:new Set()};
+  for(let i=0;i<count;i++) later(()=>{beep(96,.08,"square",.15);$("msg").textContent="Đếm: "+(i+1)},i*spb*1000);
+  const end=song.notes.reduce((m,n)=>Math.max(m,n.t+n.d),0);
+  for(let b=0;b<end;b++) later(()=>{beep(b%count?84:96,.05,"square",.08);$("msg").textContent="Phách "+(b%count+1)},(count+b)*spb*1000);
+  steps.forEach((s,i)=>{
+    later(()=>{idx=i;mark();follow(s.t);s.notes.forEach(n=>{if(!run.done.has(n))color(n,WANT)})},(count+s.t)*spb*1000);
+    later(()=>s.notes.forEach(n=>{if(!run.done.has(n))color(n,BAD)}),(count+s.t+tol)*spb*1000);
+  });
+  idx=0;mark();
+  later(finish,(count+end+.5)*spb*1000);
+}
+function current(){const s=steps[idx];s.left=s.notes.slice();s.notes.forEach(n=>color(n,WANT));follow(s.t);mark()}
+function finish(){
+  const total=song.notes.length, score=Math.round(100*hits/Math.max(1,total+wrong));
+  const tempo=run&&run.mode==="tempo";
+  run=null;timers.forEach(clearTimeout);timers=[];
+  if(!(best[key()]>=score)){best[key()]=score;store.set("rose.best",best)}
+  $("msg").textContent=`Xong! Độ chính xác ${score}%`;
+  $("big").textContent=score+"%";
+  $("stats").innerHTML=`Đúng ${hits}/${total} nốt · Sai/thừa ${wrong}${tempo?" · Bỏ lỡ "+(total-hits):""}<br>Cao nhất: ${best[key()]}%<br>${score>=90?"🌹 Tốt lắm, sang bài tiếp được rồi.":"Tập lại chậm hơn nhé."}`;
+  setTimeout(()=>{if(!run)$("res").hidden=false},350);
+  for(const k in keys) keys[k].classList.remove("want");
+}
+function noteOn(m,fromScreen){
+  if(pressed.has(m)) return;pressed.add(m);
+  if(fromScreen||$("sound").checked) beep(m,.9);
+  let ok=true;
+  if(run&&run.mode==="wait"){
+    const s=steps[idx], i=s.left.findIndex(n=>same(n.midi,m));
+    if(i>=0){color(s.left[i],OK);s.left.splice(i,1);hits++;
+      if(!s.left.length){idx++; if(idx>=steps.length) finish(); else current()}}
+    else {ok=false;wrong++;$("msg").textContent=`Bạn bấm ${NAMES[m%12]}, cần ${s.left.map(n=>NAMES[n.midi%12]+(n.oct)).join(" + ")}`}
+  } else if(run&&run.mode==="tempo"){
+    const beat=(performance.now()-run.t0)/1000/run.spb, tol=run.tol;
+    const n=song.notes.find(n=>!run.done.has(n)&&same(n.midi,m)&&Math.abs(n.t-beat)<=tol);
+    if(n){run.done.add(n);hits++;color(n,OK)} else {ok=false;wrong++}
+  }
+  if(keys[m]) keys[m].classList.add(ok?"on":"bad");
+}
+function noteOff(m){pressed.delete(m); if(keys[m]) keys[m].classList.remove("on","bad")}
+function demo(){
+  unlock();stop();const spb=60/(+$("bpm").value||60);
+  steps.forEach((s,i)=>later(()=>{idx=i;mark();follow(s.t);s.notes.forEach(n=>{beep(n.midi,n.d*spb);color(n,WANT);later(()=>color(n,"#222"),n.d*spb*950)})},s.t*spb*1000));
+}
+
+/* ---------- MIDI ---------- */
+let access;
+function bind(){
+  const names=[];
+  access.inputs.forEach(inp=>{if(inp.state==="disconnected")return;names.push(inp.name||"MIDI");inp.onmidimessage=e=>{
+    const [st,note,vel]=e.data, type=st&0xf0;
+    if(type===0x90&&vel>0) noteOn(note); else if(type===0x80||type===0x90) noteOff(note);
+  }});
+  $("midi").textContent=names.length?"✅ "+names.join(", "):"Chưa thấy đàn";
+}
+function connect(){
+  unlock();
+  if(!navigator.requestMIDIAccess){
+    $("note").firstElementChild.textContent="Thiết bị này không hỗ trợ Web MIDI trực tiếp. Bạn vẫn có thể tập bằng bàn phím cảm ứng trên màn hình, hoặc mở bằng app Web MIDI Browser trên App Store để cắm đàn.";
+    $("note").style.display="flex";$("midi").textContent="Phím cảm ứng";return}
+  navigator.requestMIDIAccess().then(a=>{access=a;a.onstatechange=bind;bind()},()=>{$("midi").textContent="Không được cấp quyền MIDI"});
+}
+
+/* ---------- lessons ---------- */
+function list(sel){
+  $("lesson").innerHTML="";
+  all().forEach((l,i)=>$("lesson").add(new Option(l.name,i)));
+  $("lesson").value=sel||0;load();
+}
+$("start").onclick=start;$("demo").onclick=demo;$("stop").onclick=()=>{stop();$("msg").textContent="Đã dừng."};$("conn").onclick=connect;
+["lesson","hand","mode","names","range"].forEach(id=>$(id).onchange=load);
+$("unlock").onclick=()=>{unlock();beep(72,.4);$("gate").hidden=true;if(!access&&navigator.requestMIDIAccess)connect()};
+$("opt").onclick=()=>{stop();$("set").hidden=false};$("setX").onclick=()=>$("set").hidden=true;
+$("noteX").onclick=()=>$("note").style.display="none";
+$("close").onclick=()=>$("res").hidden=true;
+$("again").onclick=()=>{$("res").hidden=true;start()};
+$("next").onclick=()=>{$("res").hidden=true;$("lesson").value=(+$("lesson").value+1)%all().length;load()};
+$("save").onclick=()=>{
+  const l={name:$("nName").value.trim(),beats:+$("nBeats").value||4,R:$("nR").value,L:$("nL").value};
+  try{if(!l.name) throw new Error("Hãy đặt tên bài");if(!parse(l.R,5).length&&!parse(l.L,3).length) throw new Error("Chưa có nốt")}catch(e){alert(e.message);return}
+  custom=custom.filter(c=>c.name!==l.name).concat(l);store.set("rose.custom",custom);list(all().length-1);
+};
+$("del").onclick=()=>{const i=$("lesson").value-BUILTIN.length;if(i<0){alert("Không xoá được bài có sẵn");return}
+  if(confirm("Xoá bài này?")){custom.splice(i,1);store.set("rose.custom",custom);list(0)}};
+$("exp").onclick=()=>{$("io").value=JSON.stringify(custom);$("io").select()};
+$("imp").onclick=()=>{try{const d=JSON.parse($("io").value);d.forEach(l=>{if(typeof l.name!=="string")throw 0;parse(l.R,5);parse(l.L,3);l.beats=+l.beats||4;l.cpos=false});custom=d;store.set("rose.custom",custom);list(0)}catch(e){alert("Dữ liệu không hợp lệ")}};
+list(0);connect();
+</script></body></html>
